@@ -1,0 +1,63 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# Dữ liệu mẫu có PIN/mật khẩu — không commit
+/seed-output/
+/rules-backup/
+/data-backup/
+/.recovery-tools/
+*-firebase-adminsdk-*.json
+google-services.json
+firebase-debug.log
+firestore-debug.log
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+.vercel
+.env*
+
+# Script dùng một lần cho dữ liệu thật của cô Hà (có email thật) — không đưa lên GitHub
+/scripts/khoi-phuc-lop87-tu-cache.mts
+/scripts/tim-hoc-sinh-that-lac-co-ha.mts
+/scripts/tach-truong-co-ha.mts
+/scripts/kiem-tra-du-lieu-co-ha.mts
+/scripts/kiem-tra-quan-tri-tong.mts
+/scripts/_tmp-xem-qt.mts

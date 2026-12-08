@@ -1,0 +1,392 @@
+// 20 dự án STEM mẫu cho KHTN 8 – mạch Vật sống (Chương 7: Sinh học cơ thể người · Chương 8: Sinh vật và môi trường).
+// Mỗi dự án gắn bài SGK (Kết nối tri thức), có tiêu chí sản phẩm đo được, vật liệu rẻ dễ kiếm, lưu ý an toàn, từ vựng song ngữ.
+// GV chọn mẫu ở “Tạo dự án STEM” rồi sửa tự do cho phù hợp lớp mình.
+import type { StemTemplate } from "@/lib/stem/projects";
+
+const SAFE = "An toàn: dùng kéo, dao rọc giấy, keo nến có GV giám sát; rửa tay sau thí nghiệm.";
+
+export const STEM_TEMPLATES_KHTN8: StemTemplate[] = [
+  // ===================== CHƯƠNG 7. SINH HỌC CƠ THỂ NGƯỜI =====================
+  {
+    id: "k8-body-map",
+    grade: 8,
+    curLessonId: "n8-30",
+    title: { en: "A life-size map of the human body", vi: "Bản đồ cơ thể người kích thước thật" },
+    goal: { en: "Show where the main organs are and which organ system each belongs to.", vi: "Thể hiện vị trí các cơ quan chính và mỗi cơ quan thuộc hệ cơ quan nào." },
+    brief: {
+      en: "Trace a classmate's outline on a large sheet. Make organs from coloured paper and stick them in the right places. Use one colour per organ system and label every organ in English and Vietnamese. Add arrows to show two examples of organ systems working together (e.g. respiratory + circulatory). Present in English for 2 minutes.",
+      vi: "Vẽ đường viền cơ thể một bạn trên tờ giấy khổ lớn (bạn mặc đồng phục). Làm các cơ quan bằng giấy màu, dán đúng vị trí; mỗi hệ cơ quan một màu; ghi tên mọi cơ quan bằng tiếng Anh và tiếng Việt. Vẽ mũi tên chỉ 2 ví dụ các hệ cơ quan phối hợp (vd hô hấp + tuần hoàn). Tiêu chí: ≥ 15 cơ quan đúng vị trí, đủ 7 hệ cơ quan đã học. Trình bày 2 phút bằng tiếng Anh.",
+    },
+    materials: "Giấy khổ A0 hoặc giấy roki dán ghép, giấy màu, bút dạ, kéo, keo. " + SAFE,
+    vocab: [
+      { en: "organ", vi: "cơ quan" },
+      { en: "organ system", vi: "hệ cơ quan" },
+      { en: "work together", vi: "phối hợp" },
+    ],
+  },
+  {
+    id: "k8-arm-model",
+    grade: 8,
+    curLessonId: "n8-31",
+    title: { en: "A working arm model with muscles", vi: "Mô hình cánh tay co duỗi nhờ cơ" },
+    goal: { en: "Build an arm model that bends and straightens when the “muscles” contract.", vi: "Làm mô hình cánh tay gập và duỗi được khi “cơ” co lại." },
+    brief: {
+      en: "Use two pieces of cardboard as bones, a split pin as the elbow joint, and strings or long balloons as the biceps and triceps. Pull one “muscle” to bend the arm and the other to straighten it. Measure the angle the arm can move. Explain in English why muscles work in pairs.",
+      vi: "Dùng 2 thanh bìa cứng làm xương cánh tay và cẳng tay, đinh ghim hai chân làm khớp khuỷu, dây hoặc bóng bay dài làm cơ hai đầu và cơ ba đầu. Kéo “cơ” này thì tay gập, kéo “cơ” kia thì tay duỗi. Tiêu chí: tay gập được ≥ 90°, mô hình chịu được 20 lần gập duỗi; giải thích bằng tiếng Anh vì sao cơ hoạt động theo cặp.",
+    },
+    materials: "Bìa cứng, đinh ghim hai chân, dây dù hoặc bóng bay dài, ống hút, băng dính, thước đo góc. " + SAFE,
+    vocab: [
+      { en: "muscle contraction", vi: "sự co cơ" },
+      { en: "joint", vi: "khớp" },
+      { en: "biceps", vi: "cơ hai đầu" },
+      { en: "triceps", vi: "cơ ba đầu" },
+    ],
+  },
+  {
+    id: "k8-digestion-bag",
+    grade: 8,
+    curLessonId: "n8-32",
+    title: { en: "Digestion in a bag", vi: "Mô phỏng quá trình tiêu hoá trong túi" },
+    goal: { en: "Model how food is broken down in the mouth, stomach and intestines.", vi: "Mô phỏng sự biến đổi thức ăn ở miệng, dạ dày và ruột." },
+    brief: {
+      en: "Mash a cracker (mouth), put it in a zip bag with water and a little vinegar and squeeze (stomach), then push it through an old stocking over a cup (small intestine absorbing). Make a bilingual poster linking each step to the real organ and enzyme. Film a 1-minute video in English.",
+      vi: "Nghiền bánh quy (miệng), cho vào túi zip cùng nước và ít giấm rồi bóp (dạ dày), sau đó ép qua chiếc tất cũ đặt trên cốc (ruột non hấp thụ). Làm poster song ngữ nối từng bước với cơ quan và enzyme thật. Tiêu chí: đủ 4 giai đoạn, chỉ ra đúng chỗ hấp thụ chất dinh dưỡng; video 1 phút bằng tiếng Anh. Không nếm, không ăn vật liệu thí nghiệm.",
+    },
+    materials: "Bánh quy, túi zip, nước, giấm, tất nilon cũ, cốc nhựa, kéo, khay. " + SAFE,
+    vocab: [
+      { en: "digestion", vi: "sự tiêu hoá" },
+      { en: "enzyme", vi: "enzyme" },
+      { en: "absorb", vi: "hấp thụ" },
+      { en: "small intestine", vi: "ruột non" },
+    ],
+  },
+  {
+    id: "k8-balanced-menu",
+    grade: 8,
+    curLessonId: "n8-32",
+    title: { en: "A balanced weekly menu for teenagers", vi: "Thực đơn cân bằng một tuần cho tuổi học trò" },
+    goal: { en: "Plan healthy, cheap meals for 7 days using the food pyramid.", vi: "Lập thực đơn 7 ngày lành mạnh, tiết kiệm theo tháp dinh dưỡng." },
+    brief: {
+      en: "Record what your team eats for 3 days. Compare it with the food pyramid for ages 12–14. Plan a new 7-day menu (breakfast, lunch, dinner) with enough energy, protein, vegetables and water, within a family budget. Make a bilingual menu card and survey 10 families about it.",
+      vi: "Ghi lại các bữa ăn của tổ trong 3 ngày, so sánh với tháp dinh dưỡng cho lứa tuổi 12–14 (Viện Dinh dưỡng Quốc gia). Lập thực đơn mới 7 ngày (sáng, trưa, tối) đủ năng lượng, chất đạm, rau quả, nước và hợp túi tiền gia đình. Tiêu chí: mỗi ngày đủ 4 nhóm chất; có tính chi phí; thẻ thực đơn song ngữ; khảo sát ý kiến 10 gia đình.",
+    },
+    materials: "Bảng thành phần dinh dưỡng thực phẩm, giấy A3, bút màu, máy tính bỏ túi, phiếu khảo sát.",
+    vocab: [
+      { en: "balanced diet", vi: "chế độ ăn cân bằng" },
+      { en: "nutrient", vi: "chất dinh dưỡng" },
+      { en: "protein", vi: "chất đạm" },
+      { en: "food pyramid", vi: "tháp dinh dưỡng" },
+    ],
+  },
+  {
+    id: "k8-stethoscope",
+    grade: 8,
+    curLessonId: "n8-33",
+    title: { en: "A homemade stethoscope and heart-rate study", vi: "Ống nghe tự chế và khảo sát nhịp tim khi vận động" },
+    goal: { en: "Build a stethoscope and find out how exercise changes the heart rate.", vi: "Làm ống nghe tim và tìm hiểu vận động ảnh hưởng đến nhịp tim thế nào." },
+    brief: {
+      en: "Make a stethoscope from two funnels and a plastic tube. Measure each member's heart rate at rest, after 1 minute of jumping and after 3 minutes of rest. Draw a bar chart and explain the results in English. Suggest a healthy exercise plan.",
+      vi: "Làm ống nghe từ 2 phễu nhựa và ống dẫn. Đo nhịp tim mỗi thành viên lúc nghỉ, sau 1 phút nhảy dây và sau 3 phút nghỉ (đếm mạch cổ tay 15 giây × 4). Vẽ biểu đồ cột, giải thích kết quả bằng tiếng Anh, đề xuất kế hoạch vận động lành mạnh. Tiêu chí: nghe được tiếng tim rõ; số liệu của ≥ 5 bạn. Bạn có bệnh tim, hen không tham gia phần vận động.",
+    },
+    materials: "2 phễu nhựa, 50 cm ống nhựa mềm, băng dính, đồng hồ bấm giờ, dây nhảy. " + SAFE,
+    vocab: [
+      { en: "heart rate", vi: "nhịp tim" },
+      { en: "pulse", vi: "mạch đập" },
+      { en: "at rest", vi: "lúc nghỉ" },
+      { en: "exercise", vi: "vận động" },
+    ],
+  },
+  {
+    id: "k8-lung-capacity",
+    grade: 8,
+    curLessonId: "n8-34",
+    title: { en: "Measuring lung capacity with a bottle", vi: "Dụng cụ đo dung tích sống của phổi từ chai nhựa" },
+    goal: { en: "Build a simple spirometer and compare lung capacity before and after training.", vi: "Làm dụng cụ đo dung tích sống đơn giản và so sánh trước, sau khi luyện tập." },
+    brief: {
+      en: "Mark volume lines on a 5-litre bottle, fill it with water and turn it upside down in a basin. Breathe out fully through a clean tube into the bottle and read how much water is pushed out. Measure each member, then again after 2 weeks of breathing exercises. Explain why exercise and clean air are good for the lungs.",
+      vi: "Vạch thể tích lên chai 5 lít, đổ đầy nước, úp ngược trong chậu nước. Thở ra hết sức qua ống sạch vào chai, đọc lượng nước bị đẩy ra. Đo mỗi thành viên, đo lại sau 2 tuần tập thở. Tiêu chí: vạch chia mỗi 100 mL; mỗi bạn đo 3 lần lấy trung bình; giải thích vì sao luyện tập và không khí sạch tốt cho phổi. Mỗi bạn dùng ống riêng; ai thấy chóng mặt thì dừng.",
+    },
+    materials: "Chai nhựa 5 L, chậu nước, ống nhựa mềm (mỗi bạn một đoạn), cốc đong, bút dạ. " + SAFE,
+    vocab: [
+      { en: "lung capacity", vi: "dung tích sống" },
+      { en: "breathe out", vi: "thở ra" },
+      { en: "lungs", vi: "phổi" },
+    ],
+  },
+  {
+    id: "k8-dust-map",
+    grade: 8,
+    curLessonId: "n8-34",
+    title: { en: "Dust traps: an air-quality map of our school", vi: "Bẫy bụi – bản đồ chất lượng không khí quanh trường" },
+    goal: { en: "Compare air pollution at different places and suggest ways to protect our lungs.", vi: "So sánh mức bụi ở các vị trí và đề xuất cách bảo vệ phổi." },
+    brief: {
+      en: "Make sticky dust traps (card + clear tape, sticky side out). Place them at 6 places (gate, road side, classroom, garden…) for 2 days. Count dust spots under a magnifying glass in a 1 cm² square. Draw a map and make a bilingual poster: where is the air dirtiest and what can we do?",
+      vi: "Làm bẫy bụi (bìa + băng dính trong, mặt dính ra ngoài), đặt ở 6 vị trí (cổng trường, sát đường, lớp học, vườn…) trong 2 ngày. Đếm hạt bụi dưới kính lúp trong ô 1 cm². Vẽ bản đồ, làm poster song ngữ: nơi nào nhiều bụi nhất, cần làm gì (trồng cây, đeo khẩu trang, lau lớp ẩm)? Tiêu chí: mỗi vị trí 2 bẫy; có bảng số liệu và biểu đồ.",
+    },
+    materials: "Bìa cứng, băng dính trong, kính lúp, giấy kẻ ô, bút. " + SAFE,
+    vocab: [
+      { en: "air pollution", vi: "ô nhiễm không khí" },
+      { en: "dust", vi: "bụi" },
+      { en: "respiratory disease", vi: "bệnh hô hấp" },
+    ],
+  },
+  {
+    id: "k8-kidney-filter",
+    grade: 8,
+    curLessonId: "n8-35",
+    title: { en: "A kidney filter model", vi: "Mô hình lọc máu của thận" },
+    goal: { en: "Model how the kidneys filter waste from the blood and keep useful things.", vi: "Mô phỏng thận lọc chất thải khỏi máu và giữ lại chất có ích." },
+    brief: {
+      en: "Make “blood” from water, red beads (blood cells), sugar and a little food colouring (waste). Build a filter with layers of gravel, sand and coffee filter paper in a cut bottle. Compare what passes through and what stays. Explain the model in English and list two ways to keep kidneys healthy.",
+      vi: "Pha “máu” từ nước, hạt cườm đỏ (tế bào máu), đường và ít phẩm màu thực phẩm (chất thải). Làm bộ lọc gồm sỏi, cát, giấy lọc cà phê trong chai nhựa cắt đôi. So sánh cái gì đi qua, cái gì giữ lại. Tiêu chí: bộ lọc giữ lại được hạt cườm; nêu được điểm giống và khác với thận thật; nêu 2 cách bảo vệ thận (uống đủ nước, ăn ít muối). Không nếm dung dịch.",
+    },
+    materials: "Chai nhựa, sỏi nhỏ, cát sạch, giấy lọc cà phê, hạt cườm đỏ, đường, phẩm màu thực phẩm, cốc. " + SAFE,
+    vocab: [
+      { en: "kidney", vi: "thận" },
+      { en: "filter", vi: "lọc" },
+      { en: "waste", vi: "chất thải" },
+      { en: "urine", vi: "nước tiểu" },
+    ],
+  },
+  {
+    id: "k8-sugar-game",
+    grade: 8,
+    curLessonId: "n8-36",
+    title: { en: "The blood-sugar balance game", vi: "Trò chơi điều hoà đường huyết" },
+    goal: { en: "Design a board game that shows how the body keeps blood glucose stable.", vi: "Thiết kế trò chơi bàn cờ cho thấy cơ thể giữ ổn định lượng glucose trong máu." },
+    brief: {
+      en: "Design a board game where players eat, exercise and rest, and blood sugar goes up or down. The “pancreas” cards (insulin, glucagon) bring it back to normal. Include bilingual cards and rules. Test the game with another team and improve it.",
+      vi: "Thiết kế trò chơi: người chơi ăn, vận động, nghỉ ngơi làm đường huyết tăng hoặc giảm; thẻ “tuyến tuỵ” (insulin, glucagon) đưa về mức bình thường. Có thẻ bài và luật chơi song ngữ. Tiêu chí: ≥ 20 thẻ có nội dung khoa học đúng; cho tổ khác chơi thử, ghi góp ý và cải tiến; liên hệ bệnh tiểu đường và chế độ ăn.",
+    },
+    materials: "Bìa màu, xúc xắc, quân cờ, bút dạ, máy in (nếu có).",
+    vocab: [
+      { en: "blood glucose", vi: "glucose trong máu" },
+      { en: "homeostasis", vi: "cân bằng môi trường trong" },
+      { en: "insulin", vi: "insulin" },
+    ],
+  },
+  {
+    id: "k8-eye-model",
+    grade: 8,
+    curLessonId: "n8-37",
+    title: { en: "An eye model that shows short-sightedness", vi: "Mô hình mắt và kính cận" },
+    goal: { en: "Model how the eye forms an image and how glasses fix short-sightedness.", vi: "Mô phỏng mắt tạo ảnh và kính giúp khắc phục tật cận thị." },
+    brief: {
+      en: "Use a round bottle or ball of water as the eye, a magnifying glass as the lens and tracing paper as the retina. Make the image of a lamp sharp, then move the retina further back to model a short-sighted eye. Find which lens makes the image sharp again. Run a survey of screen time and eye health in your class.",
+      vi: "Dùng bình cầu hoặc hộp giấy làm cầu mắt, kính lúp làm thể thuỷ tinh, giấy can làm màng lưới. Chỉnh để ảnh ngọn đèn rõ nét, rồi dịch màng lưới ra xa để mô phỏng mắt cận. Tìm loại thấu kính giúp ảnh rõ lại. Khảo sát thời gian dùng màn hình và thói quen bảo vệ mắt của lớp. Tiêu chí: ảnh hiện rõ, ngược chiều; có số liệu khảo sát ≥ 30 bạn. Không nhìn thẳng vào đèn mạnh.",
+    },
+    materials: "Hộp giấy hoặc bình cầu, kính lúp, kính cận cũ, giấy can, đèn pin, thước. " + SAFE,
+    vocab: [
+      { en: "lens", vi: "thể thuỷ tinh / thấu kính" },
+      { en: "retina", vi: "màng lưới" },
+      { en: "short-sightedness", vi: "tật cận thị" },
+    ],
+  },
+  {
+    id: "k8-reaction-time",
+    grade: 8,
+    curLessonId: "n8-37",
+    title: { en: "How fast are your reflexes?", vi: "Đo thời gian phản xạ và ảnh hưởng của giấc ngủ" },
+    goal: { en: "Measure reaction time and find out what makes it faster or slower.", vi: "Đo thời gian phản xạ và tìm hiểu điều gì làm phản xạ nhanh hay chậm." },
+    brief: {
+      en: "Use the ruler-drop test: a partner drops a ruler and you catch it; the distance tells your reaction time. Make a conversion table. Compare results after a good night's sleep and after staying up late, or before and after using a phone for 30 minutes. Present your graph in English.",
+      vi: "Làm thí nghiệm thả thước: bạn thả thước, em bắt; quãng đường thước rơi cho biết thời gian phản xạ. Lập bảng quy đổi quãng đường → thời gian. So sánh khi ngủ đủ và thiếu ngủ, hoặc trước và sau 30 phút dùng điện thoại. Tiêu chí: mỗi điều kiện đo 5 lần; vẽ đồ thị; nêu lời khuyên bảo vệ hệ thần kinh. Không thức khuya cố ý để làm thí nghiệm.",
+    },
+    materials: "Thước 30–50 cm, bảng ghi số liệu, máy tính bỏ túi.",
+    vocab: [
+      { en: "reflex", vi: "phản xạ" },
+      { en: "reaction time", vi: "thời gian phản xạ" },
+      { en: "nervous system", vi: "hệ thần kinh" },
+    ],
+  },
+  {
+    id: "k8-hormone-board",
+    grade: 8,
+    curLessonId: "n8-38",
+    title: { en: "A light-up quiz board of endocrine glands", vi: "Bảng đố vui tuyến nội tiết phát sáng" },
+    goal: { en: "Make an electric quiz board: match a gland with its hormone and a bulb lights up.", vi: "Làm bảng đố có mạch điện: nối đúng tuyến với hormone thì đèn sáng." },
+    brief: {
+      en: "Draw the body and its endocrine glands on a board. Put foil contacts next to each gland and each hormone/function card, connected with wires on the back. When a player touches the right pair with two probes, an LED lights up. Write all cards in English and Vietnamese.",
+      vi: "Vẽ cơ thể và các tuyến nội tiết lên tấm bìa. Đặt tiếp điểm giấy bạc cạnh mỗi tuyến và mỗi thẻ hormone / chức năng, nối dây phía sau. Người chơi chạm 2 que dò vào đúng cặp thì đèn LED sáng (vận dụng mạch điện KHTN 8). Tiêu chí: ≥ 6 tuyến; thẻ song ngữ; mạch chạy ổn định. An toàn: chỉ dùng pin 3 V, không dùng điện lưới.",
+    },
+    materials: "Bìa cứng, giấy bạc, dây điện nhỏ, đèn LED, pin 3 V và đế pin, băng dính. " + SAFE,
+    vocab: [
+      { en: "endocrine gland", vi: "tuyến nội tiết" },
+      { en: "hormone", vi: "hormone" },
+      { en: "circuit", vi: "mạch điện" },
+    ],
+  },
+  {
+    id: "k8-sweat-cooling",
+    grade: 8,
+    curLessonId: "n8-39",
+    title: { en: "How sweat cools us: an anti-heatstroke guide", vi: "Mồ hôi làm mát cơ thể – cẩm nang chống cảm nóng" },
+    goal: { en: "Show by experiment how evaporation cools the skin and make a guide to prevent heatstroke.", vi: "Chứng minh bằng thí nghiệm sự bay hơi làm mát da và làm cẩm nang phòng chống cảm nóng." },
+    brief: {
+      en: "Wrap two thermometers: one with a wet cloth, one with a dry cloth, in front of a fan. Record the temperature every minute for 10 minutes and draw a graph. Explain how sweat glands help keep body temperature at about 37 °C. Make a bilingual leaflet on preventing heatstroke and first aid.",
+      vi: "Bọc 2 nhiệt kế: một bằng vải ướt, một bằng vải khô, đặt trước quạt; ghi nhiệt độ mỗi phút trong 10 phút, vẽ đồ thị. Giải thích tuyến mồ hôi giúp giữ thân nhiệt khoảng 37 °C. Làm tờ rơi song ngữ phòng chống cảm nóng và sơ cứu. Tiêu chí: số liệu đủ 10 phút; tờ rơi đúng các bước sơ cứu theo SGK. Không dùng nhiệt kế thuỷ ngân.",
+    },
+    materials: "2 nhiệt kế điện tử hoặc nhiệt kế rượu, vải mỏng, nước, quạt, đồng hồ. " + SAFE,
+    vocab: [
+      { en: "sweat", vi: "mồ hôi" },
+      { en: "evaporation", vi: "sự bay hơi" },
+      { en: "body temperature", vi: "thân nhiệt" },
+      { en: "heatstroke", vi: "cảm nóng" },
+    ],
+  },
+  {
+    id: "k8-teen-health",
+    grade: 8,
+    curLessonId: "n8-40",
+    title: { en: "A bilingual teen health handbook", vi: "Sổ tay sức khoẻ tuổi dậy thì song ngữ" },
+    goal: { en: "Make a friendly handbook about body changes in puberty and how to stay healthy.", vi: "Làm cuốn sổ tay thân thiện về thay đổi cơ thể tuổi dậy thì và cách giữ gìn sức khoẻ." },
+    brief: {
+      en: "Use the textbook and trusted sources to write short pages on body changes, personal hygiene, healthy habits and where to get help. Collect anonymous questions from classmates in a question box and answer them with the teacher's help. Design the handbook in English and Vietnamese.",
+      vi: "Dựa vào SGK và nguồn tin cậy, viết các trang ngắn về thay đổi cơ thể, vệ sinh cá nhân, thói quen lành mạnh, nơi tìm sự giúp đỡ. Đặt hộp câu hỏi ẩn danh trong lớp, trả lời cùng GV. Thiết kế sổ tay song ngữ. Tiêu chí: ≥ 8 trang; thông tin đúng SGK; GV hoặc cán bộ y tế trường duyệt trước khi phát. Tôn trọng riêng tư, không ghi tên người hỏi.",
+    },
+    materials: "Giấy A5, bút màu hoặc máy tính (Canva, Google Slides), hộp giấy làm hộp câu hỏi.",
+    vocab: [
+      { en: "puberty", vi: "tuổi dậy thì" },
+      { en: "hygiene", vi: "vệ sinh" },
+      { en: "reproductive health", vi: "sức khoẻ sinh sản" },
+    ],
+  },
+  // ===================== CHƯƠNG 8. SINH VẬT VÀ MÔI TRƯỜNG =====================
+  {
+    id: "k8-eco-factors",
+    grade: 8,
+    curLessonId: "n8-41",
+    title: { en: "An ecological-factors map of the school garden", vi: "Bản đồ nhân tố sinh thái vườn trường" },
+    goal: { en: "Measure light, temperature and humidity in different places and see which plants live there.", vi: "Đo ánh sáng, nhiệt độ, độ ẩm ở các vị trí và tìm hiểu cây nào sống ở đó." },
+    brief: {
+      en: "Choose 5 places (sunny yard, under trees, near water…). Measure light (phone light-meter app), temperature and soil moisture at the same time of day for 3 days. List the plants and animals you find. Draw a map and explain how abiotic factors decide where living things can live.",
+      vi: "Chọn 5 vị trí (sân nắng, dưới tán cây, gần chỗ nước…). Đo ánh sáng (ứng dụng đo sáng trên điện thoại), nhiệt độ, độ ẩm đất cùng một giờ trong 3 ngày. Ghi lại cây, con vật gặp ở mỗi nơi. Vẽ bản đồ và giải thích nhân tố vô sinh quyết định sinh vật sống ở đâu. Tiêu chí: bảng số liệu đủ 5 vị trí × 3 ngày; bản đồ có chú thích song ngữ. Không bẻ cây, không bắt động vật.",
+    },
+    materials: "Nhiệt kế, điện thoại có ứng dụng đo ánh sáng, que thử độ ẩm hoặc cách bóp đất, thước dây, sổ ghi chép.",
+    vocab: [
+      { en: "habitat", vi: "môi trường sống" },
+      { en: "abiotic factor", vi: "nhân tố vô sinh" },
+      { en: "humidity", vi: "độ ẩm" },
+    ],
+  },
+  {
+    id: "k8-quadrat",
+    grade: 8,
+    curLessonId: "n8-42",
+    title: { en: "Counting a population with quadrats", vi: "Ước tính mật độ quần thể bằng ô tiêu chuẩn" },
+    goal: { en: "Estimate the density of a plant population in the schoolyard.", vi: "Ước tính mật độ một quần thể cây trong sân trường." },
+    brief: {
+      en: "Make a 1 m × 1 m quadrat from string or pipes. Throw it randomly 10 times on the lawn and count one kind of plant (e.g. clover or daisies) each time. Calculate the average density per m² and estimate the total in the area. Compare two areas and suggest how to protect the population.",
+      vi: "Làm khung ô vuông 1 m × 1 m bằng dây hoặc ống nhựa. Đặt ngẫu nhiên 10 lần trên bãi cỏ, mỗi lần đếm một loài cây (vd cỏ ba lá, cúc dại). Tính mật độ trung bình trên 1 m², ước tính tổng số cá thể trên cả khu. So sánh 2 khu vực, đề xuất biện pháp bảo vệ quần thể. Tiêu chí: bảng 10 lần đếm; tính đúng mật độ; trình bày cách tính bằng tiếng Anh.",
+    },
+    materials: "Dây và cọc hoặc ống nhựa, thước dây, sổ ghi, máy tính bỏ túi, găng tay.",
+    vocab: [
+      { en: "population density", vi: "mật độ quần thể" },
+      { en: "quadrat", vi: "ô tiêu chuẩn" },
+      { en: "estimate", vi: "ước tính" },
+    ],
+  },
+  {
+    id: "k8-pollinator-garden",
+    grade: 8,
+    curLessonId: "n8-43",
+    title: { en: "A pollinator corner and a community diary", vi: "Góc vườn hút ong bướm – nhật kí quần xã" },
+    goal: { en: "Plant flowers that attract pollinators and record the species that live together there.", vi: "Trồng hoa thu hút côn trùng thụ phấn và ghi lại các loài cùng sống ở đó." },
+    brief: {
+      en: "Plant a small corner with local flowers (marigold, cosmos, basil…). Every week, watch for 15 minutes and record each species you see and what it does (feeding, pollinating, hunting). Make a bilingual community diary with photos and a food web of your corner.",
+      vi: "Trồng một góc nhỏ với hoa địa phương (cúc vạn thọ, cúc chuồn chuồn, húng quế…). Mỗi tuần quan sát 15 phút, ghi loài gặp và hoạt động của chúng (ăn, thụ phấn, săn mồi). Làm nhật kí quần xã song ngữ có ảnh và vẽ lưới thức ăn của góc vườn. Tiêu chí: quan sát ≥ 4 tuần; ghi ≥ 8 loài; chỉ ra ≥ 2 mối quan hệ giữa các loài. Không đến gần tổ ong; bạn dị ứng côn trùng chỉ làm phần ghi chép.",
+    },
+    materials: "Hạt giống hoặc cây giống, chậu hoặc góc đất, bình tưới, kính lúp, điện thoại chụp ảnh, sổ nhật kí.",
+    vocab: [
+      { en: "community", vi: "quần xã" },
+      { en: "pollinate", vi: "thụ phấn" },
+      { en: "species", vi: "loài" },
+    ],
+  },
+  {
+    id: "k8-eco-jar",
+    grade: 8,
+    curLessonId: "n8-44",
+    title: { en: "A sealed ecosystem in a jar", vi: "Bình sinh thái khép kín" },
+    goal: { en: "Build a mini ecosystem with producers, consumers and decomposers that lasts for weeks.", vi: "Tạo hệ sinh thái thu nhỏ có sinh vật sản xuất, tiêu thụ, phân giải tồn tại nhiều tuần." },
+    brief: {
+      en: "In a large clear jar, add gravel, soil, water plants or moss, pond water and a few small snails. Close the lid and keep it in indirect light. Observe and record every 3 days for 4 weeks. Draw the food chain inside and explain why the ecosystem can (or cannot) stay balanced.",
+      vi: "Trong lọ thuỷ tinh lớn, cho sỏi, đất, cây thuỷ sinh hoặc rêu, nước ao và vài con ốc nhỏ; đậy nắp, đặt nơi có ánh sáng gián tiếp. Quan sát, ghi chép 3 ngày một lần trong 4 tuần. Vẽ chuỗi thức ăn trong bình và giải thích vì sao hệ sinh thái giữ (hoặc không giữ) được cân bằng. Tiêu chí: đủ 3 nhóm sinh vật; nhật kí 4 tuần có ảnh. Rửa tay sau khi dùng nước ao; không thả sinh vật lạ ra môi trường.",
+    },
+    materials: "Lọ thuỷ tinh 3–5 L có nắp, sỏi, đất, cây thuỷ sinh hoặc rêu, nước ao, ốc nhỏ, găng tay. " + SAFE,
+    vocab: [
+      { en: "ecosystem", vi: "hệ sinh thái" },
+      { en: "producer", vi: "sinh vật sản xuất" },
+      { en: "decomposer", vi: "sinh vật phân giải" },
+    ],
+  },
+  {
+    id: "k8-compost",
+    grade: 8,
+    curLessonId: "n8-44",
+    title: { en: "A compost bin with earthworms", vi: "Thùng ủ phân hữu cơ có giun đất" },
+    goal: { en: "Turn kitchen and garden waste into compost using decomposers.", vi: "Biến rác hữu cơ thành phân bón nhờ sinh vật phân giải." },
+    brief: {
+      en: "Make holes in a plastic bin. Add layers of dry leaves, vegetable peels and soil, and add earthworms. Keep it damp and turn it every week. Measure the temperature and how much waste you save each week. Use the compost to grow vegetables and compare with plants without compost.",
+      vi: "Khoan lỗ thùng nhựa; xếp lớp lá khô, vỏ rau củ, đất; thả giun đất. Giữ ẩm, đảo trộn mỗi tuần. Đo nhiệt độ và cân lượng rác hữu cơ giảm được mỗi tuần. Dùng phân ủ trồng rau, so sánh với chậu không bón. Tiêu chí: theo dõi ≥ 6 tuần; có biểu đồ khối lượng rác; thí nghiệm đối chứng 2 chậu. Không cho thịt, cá, dầu mỡ vào thùng; đeo găng tay.",
+    },
+    materials: "Thùng nhựa có nắp, lá khô, vỏ rau củ, đất, giun đất, nhiệt kế, cân, găng tay, chậu trồng rau.",
+    vocab: [
+      { en: "compost", vi: "phân ủ hữu cơ" },
+      { en: "earthworm", vi: "giun đất" },
+      { en: "decompose", vi: "phân giải" },
+    ],
+  },
+  {
+    id: "k8-biome-diorama",
+    grade: 8,
+    curLessonId: "n8-45",
+    title: { en: "Biomes of the biosphere in a box", vi: "Các khu sinh học trong hộp – mô hình sinh quyển" },
+    goal: { en: "Build dioramas of the main land and water biomes and compare them.", vi: "Làm mô hình các khu sinh học chủ yếu trên cạn, dưới nước và so sánh chúng." },
+    brief: {
+      en: "Each team builds one biome in a shoebox (tropical rainforest, desert, grassland, tundra, coral reef, mangrove…). Show its climate, typical plants and animals and one threat to it. Put all boxes together as “the biosphere” exhibition and guide visitors in English.",
+      vi: "Mỗi tổ làm một khu sinh học trong hộp giày (rừng mưa nhiệt đới, hoang mạc, thảo nguyên, đồng rêu, rạn san hô, rừng ngập mặn…). Thể hiện khí hậu, thực vật, động vật đặc trưng và một mối đe doạ. Ghép các hộp thành triển lãm “Sinh quyển”, thuyết minh bằng tiếng Anh. Tiêu chí: ≥ 5 loài đặc trưng đúng; thẻ thông tin song ngữ; ưu tiên vật liệu tái chế.",
+    },
+    materials: "Hộp giày, đất nặn, giấy màu, vật liệu tái chế, cát, sỏi, keo, sơn. " + SAFE,
+    vocab: [
+      { en: "biome", vi: "khu sinh học" },
+      { en: "biosphere", vi: "sinh quyển" },
+      { en: "climate", vi: "khí hậu" },
+    ],
+  },
+  {
+    id: "k8-insect-hotel",
+    grade: 8,
+    curLessonId: "n8-46",
+    title: { en: "An insect hotel for natural pest control", vi: "Khách sạn côn trùng – khống chế sinh học trong vườn" },
+    goal: { en: "Attract helpful insects to control pests without chemicals.", vi: "Thu hút côn trùng có ích để khống chế sâu hại mà không dùng thuốc hoá học." },
+    brief: {
+      en: "Build an insect hotel from bamboo tubes, pine cones, straw and bricks in a wooden frame. Place it near the school vegetable bed. Count pests (aphids, caterpillars) and helpful insects (ladybirds, spiders) every week for 6 weeks and compare with a bed far from the hotel. Explain how predators keep the balance of nature.",
+      vi: "Làm khách sạn côn trùng từ ống tre, quả thông, rơm, gạch lỗ trong khung gỗ; đặt gần luống rau của trường. Đếm sâu hại (rệp, sâu xanh) và côn trùng có ích (bọ rùa, nhện) mỗi tuần trong 6 tuần, so sánh với luống ở xa. Giải thích vai trò của thiên địch trong cân bằng tự nhiên. Tiêu chí: có luống đối chứng; biểu đồ 6 tuần; poster song ngữ. Không bắt hay giết côn trùng.",
+    },
+    materials: "Khung gỗ hoặc thùng gỗ cũ, ống tre, quả thông, rơm, gạch lỗ, dây buộc, kính lúp. " + SAFE,
+    vocab: [
+      { en: "balance of nature", vi: "cân bằng tự nhiên" },
+      { en: "biological control", vi: "khống chế sinh học" },
+      { en: "pest", vi: "sâu hại" },
+      { en: "ladybird", vi: "bọ rùa" },
+    ],
+  },
+  {
+    id: "k8-water-filter",
+    grade: 8,
+    curLessonId: "n8-47",
+    title: { en: "A mini water filter and a clean-water campaign", vi: "Bộ lọc nước mini và chiến dịch bảo vệ nguồn nước" },
+    goal: { en: "Design a low-cost filter for muddy water and raise awareness about water pollution.", vi: "Thiết kế bộ lọc nước đục giá rẻ và tuyên truyền chống ô nhiễm nguồn nước." },
+    brief: {
+      en: "Build a filter in a cut bottle with layers of cotton, charcoal, sand and gravel. Test it with muddy water and measure how clear the water is (time to read text through it, before and after). Improve the design 2 times. Then make a bilingual campaign about where water pollution comes from in your area. Filtered water is NOT safe to drink.",
+      vi: "Làm bộ lọc trong chai nhựa cắt đôi với các lớp bông, than hoạt tính, cát, sỏi. Thử với nước đục, đo độ trong (nhìn chữ qua cốc nước trước và sau khi lọc). Cải tiến thiết kế 2 lần. Sau đó làm chiến dịch song ngữ về nguồn gây ô nhiễm nước ở địa phương. Tiêu chí: nước sau lọc trong hơn rõ rệt; ghi lại 3 phiên bản bộ lọc; chiến dịch có ≥ 3 sản phẩm (poster, video, bài đăng). Nước sau lọc KHÔNG được uống.",
+    },
+    materials: "Chai nhựa, bông, than hoạt tính, cát, sỏi, nước đục, cốc trong, giấy in chữ. " + SAFE,
+    vocab: [
+      { en: "water pollution", vi: "ô nhiễm nước" },
+      { en: "filter", vi: "lọc" },
+      { en: "campaign", vi: "chiến dịch" },
+    ],
+  },
+];

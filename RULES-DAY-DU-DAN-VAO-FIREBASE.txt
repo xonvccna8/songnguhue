@@ -1,0 +1,1407 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // >>> LOP SONG NGU
+    // Mặc định từ chối. Quyền theo claims riêng: lsnRole, lsnSchool, lsnClasses.
+    // Mọi thao tác ghi lớp/học sinh đi qua API route (firebase-admin) nên client chỉ đọc.
+    function lsnSignedIn() { return request.auth != null; }
+    function lsnRole() { return request.auth.token.get('lsnRole', ''); }
+    function lsnIsAdmin() { return lsnSignedIn() && lsnRole() == 'admin'; }
+    // GV phải được quản trị duyệt là GV phân môn Sinh (claim lsnSubject) — tài khoản GV khác (vd trang Toán cũ) bị chặn
+    function lsnIsTeacher() { return lsnSignedIn() && lsnRole() == 'teacher' && request.auth.token.get('lsnSubject', '') == 'sinh'; }
+    function lsnIsStudent() { return lsnSignedIn() && lsnRole() == 'student'; }
+    function lsnSchool() { return request.auth.token.get('lsnSchool', ''); }
+    function lsnInMyClasses(classId) { return classId in request.auth.token.get('lsnClasses', []); }
+    function lsnClassData(classId) { return get(/databases/$(database)/documents/lsn_classes/$(classId)).data; }
+    // GV có tên trong teacherIds, hoặc quản trị cùng trường
+    function lsnIsStaffOf(classId) {
+      return (lsnIsTeacher() && request.auth.uid in lsnClassData(classId).teacherIds)
+          || (lsnIsAdmin() && lsnClassData(classId).schoolId == lsnSchool());
+    }
+
+    match /lsn_schools/{schoolId} {
+      allow read: if lsnSignedIn() && lsnSchool() == schoolId;
+      allow write: if false;
+    }
+
+    match /lsn_users/{uid} {
+      allow read: if lsnSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /lsn_classes/{classId} {
+      allow read: if (lsnIsTeacher() && request.auth.uid in resource.data.teacherIds)
+                  || (lsnIsAdmin() && resource.data.schoolId == lsnSchool())
+                  || (lsnIsStudent() && lsnInMyClasses(classId));
+      allow write: if false;
+
+      match /students/{uid} {
+        // HS chỉ đọc hồ sơ của chính mình (không thấy tên bạn khác qua client)
+        allow read: if lsnIsStaffOf(classId)
+                    || (lsnIsStudent() && lsnInMyClasses(classId) && request.auth.uid == uid);
+        allow write: if false;
+      }
+    }
+
+    // Hash PIN — chỉ máy chủ (Admin SDK bỏ qua rules)
+    match /lsn_private/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Thống kê: chỉ máy chủ ghi; GV lớp và chính HS được đọc
+    match /lsn_studentStats/{id} {
+      allow read: if lsnSignedIn() && (
+                    lsnIsStaffOf(resource.data.classId)
+                    || (lsnIsStudent() && resource.data.uid == request.auth.uid));
+      allow write: if false;
+    }
+
+    // ===== GĐ 2: tiết học & dạy trực tiếp =====
+    function lsnAnyRole() { return lsnIsAdmin() || lsnIsTeacher() || lsnIsStudent(); }
+    function lsnSess(sid) { return get(/databases/$(database)/documents/lsn_sessions/$(sid)).data; }
+
+    // Nội dung tiết: GV/quản trị đọc mọi tiết (kể cả nháp); HS chỉ đọc tiết đã duyệt.
+    // Đáp án + ghi chú (teacher/*) chỉ GV/quản trị. Ghi tiết chỉ qua API (GĐ 6).
+    function lsnIsStaff() { return lsnIsTeacher() || lsnIsAdmin(); }
+    match /lsn_lessons/{lessonId} {
+      allow read: if lsnIsStaff() || (lsnIsStudent() && resource.data.status == 'approved');
+      allow write: if false;
+      match /slides/{slideId} {
+        allow read: if lsnIsStaff()
+                    || (lsnIsStudent() && get(/databases/$(database)/documents/lsn_lessons/$(lessonId)).data.status == 'approved');
+        allow write: if false;
+      }
+      match /teacher/{slideId} {
+        allow read: if lsnIsTeacher() || lsnIsAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /lsn_sessions/{sid} {
+      allow read: if lsnIsStaffOf(resource.data.classId)
+                  || (lsnIsStudent() && lsnInMyClasses(resource.data.classId));
+      // GV điều khiển: chỉ được sửa "state" khi tiết đang dạy. Tạo/kết thúc qua API.
+      allow update: if lsnIsStaffOf(resource.data.classId)
+                    && resource.data.status == 'live'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'updatedAt']);
+      allow create, delete: if false;
+
+      match /participants/{uid} {
+        allow read: if lsnIsStaffOf(lsnSess(sid).classId)
+                    || (lsnIsStudent() && request.auth.uid == uid);
+        allow create: if lsnIsStudent() && request.auth.uid == uid
+                      && lsnInMyClasses(lsnSess(sid).classId) && lsnSess(sid).status == 'live'
+                      && request.resource.data.keys().hasOnly(['joinedAt', 'lastSeenAt', 'visible', 'leftCount', 'raisedHandAt'])
+                      && request.resource.data.get('leftCount', 0) == 0;
+        // HS sửa nhịp/rời trang/giơ tay của mình (không được sửa điểm); GV chỉ được hạ tay.
+        // Số lần rời trang chỉ được TĂNG (HS không tự xoá được).
+        allow update: if (lsnIsStudent() && request.auth.uid == uid
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'visible', 'leftCount', 'raisedHandAt'])
+                          && request.resource.data.get('leftCount', 0) >= resource.data.get('leftCount', 0))
+                      || (lsnIsStaffOf(lsnSess(sid).classId)
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['raisedHandAt']));
+        allow delete: if false;
+      }
+
+      // Câu trả lời: chỉ máy chủ ghi (chấm điểm); GV đọc cả lớp; HS đọc của mình.
+      // Tiết có cờ hideUntilReveal (trang KHTN): HS chỉ đọc được khi tiết đã kết thúc — lúc đang dạy
+      // HS xem phiếu "mine" (đúng/sai chỉ có sau khi GV công bố). Tiết không có cờ (trang Toán cũ): như cũ.
+      match /responses/{rid} {
+        allow read: if lsnIsStaffOf(lsnSess(sid).classId)
+                    || (lsnIsStudent() && resource.data.uid == request.auth.uid
+                        && (lsnSess(sid).get('hideUntilReveal', false) != true || lsnSess(sid).status == 'ended'));
+        allow write: if false;
+      }
+
+      // Phiếu của em: máy chủ ghi (câu đã gửi + kết quả câu đã công bố); HS đọc của mình, GV đọc cả lớp
+      match /mine/{uid} {
+        allow read: if lsnIsStaffOf(lsnSess(sid).classId)
+                    || (lsnIsStudent() && request.auth.uid == uid);
+        allow write: if false;
+      }
+      // qstats (bộ đếm xếp hạng): không có quy tắc → chỉ máy chủ đọc/ghi
+    }
+
+    // ===== GĐ 4: tin nhắn & thông báo đẩy =====
+    function lsnMsg(mid) { return get(/databases/$(database)/documents/lsn_messages/$(mid)).data; }
+
+    // Tin: chỉ máy chủ tạo (kiểm giới hạn + giờ yên lặng). Đọc: HS được nhận, quản trị cùng trường, GV của lớp
+    match /lsn_messages/{mid} {
+      allow read: if (lsnIsStudent() && request.auth.uid in resource.data.toUids)
+                  || (lsnIsAdmin() && resource.data.schoolId == lsnSchool())
+                  || lsnIsStaffOf(resource.data.classId);
+      allow write: if false;
+
+      // Biên nhận của từng em: HS chỉ sửa của mình, chỉ các trường trạng thái / trả lời nhanh
+      match /receipts/{uid} {
+        allow read: if (lsnIsStudent() && request.auth.uid == uid)
+                    || (lsnIsAdmin() && lsnMsg(mid).schoolId == lsnSchool())
+                    || lsnIsStaffOf(lsnMsg(mid).classId);
+        allow update: if lsnIsStudent() && request.auth.uid == uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'deliveredAt', 'readAt', 'ackAt', 'reply'])
+                      && request.resource.data.status in ['sent', 'delivered', 'read', 'acked']
+                      && (request.resource.data.reply == null || request.resource.data.reply in ['understood', 'need_help']);
+        allow create, delete: if false;
+      }
+    }
+
+    // Mã thiết bị nhận thông báo đẩy: mỗi người tự quản lý của mình
+    match /lsn_fcmTokens/{uid}/tokens/{tid} {
+      allow read, delete: if lsnSignedIn() && request.auth.uid == uid;
+      allow create, update: if lsnSignedIn() && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(['token', 'ua', 'updatedAt'])
+                            && request.resource.data.token is string && request.resource.data.token.size() <= 4096;
+    }
+
+    // ===== GĐ 5: tự học — mọi thao tác ghi đi qua API (máy chủ chấm điểm, chặn gian lận thời gian) =====
+    function lsnHw(aid) { return get(/databases/$(database)/documents/lsn_assignments/$(aid)).data; }
+
+    // Ngân hàng thuật ngữ: GV/quản trị đọc tất cả; HS chỉ đọc thuật ngữ đã duyệt
+    match /lsn_terms/{tid} {
+      allow read: if lsnIsStaff() || (lsnIsStudent() && resource.data.status == 'approved');
+      allow write: if false;
+    }
+
+    // Bài tập về nhà: GV/quản trị của lớp, HS được giao. Không chứa đáp án.
+    match /lsn_assignments/{aid} {
+      allow read: if lsnIsStaffOf(resource.data.classId)
+                  || (lsnIsStudent() && request.auth.uid in resource.data.toUids);
+      allow write: if false;
+
+      match /submissions/{uid} {
+        allow read: if (lsnIsStudent() && request.auth.uid == uid)
+                    || lsnIsStaffOf(lsnHw(aid).classId);
+        allow write: if false;
+      }
+    }
+
+    // Thời gian học theo ngày
+    match /lsn_studyDaily/{id} {
+      allow read: if (lsnIsStudent() && resource.data.uid == request.auth.uid)
+                  || lsnIsStaffOf(resource.data.classId);
+      allow write: if false;
+    }
+
+    // Thẻ từ vựng (lịch ôn) — id = uid, nên HS đọc được cả khi chưa có tài liệu
+    match /lsn_cards/{uid} {
+      allow read: if (lsnIsStudent() && request.auth.uid == uid)
+                  || (resource != null && lsnIsStaffOf(resource.data.classId));
+      allow write: if false;
+    }
+
+    // ===== GĐ 6b: lượt dùng trợ lý AI — chỉ máy chủ =====
+    match /lsn_aiUsage/{id} {
+      allow read, write: if false;
+    }
+
+    // GĐ 3 mới — sự kiện học tập (XP, lên cấp): chỉ máy chủ ghi; HS đọc của mình, GV lớp đọc cả lớp
+    match /lsn_events/{eid} {
+      allow read: if (lsnIsStudent() && resource.data.uid == request.auth.uid)
+                  || lsnIsStaffOf(resource.data.classId);
+      allow write: if false;
+    }
+
+    // GĐ 4 — học liệu (link): GV/quản trị đọc tất cả; HS chỉ đọc học liệu đã duyệt. Ghi qua API.
+    match /lsn_resources/{rid} {
+      allow read: if lsnIsStaff() || (lsnIsStudent() && resource.data.status == 'approved');
+      allow write: if false;
+    }
+
+    // GĐ 5 — trò chơi: mọi thao tác ghi qua API (máy chủ chấm, tính giờ).
+    //   Trạng thái trận (không có đáp án): GV lớp + HS của lớp đọc
+    //   Bảng điểm: chỉ GV lớp (tivi + laptop) — HS nhận hạng của mình qua API
+    //   Người chơi: chính em + GV lớp · Đáp án (private): không client nào đọc
+    match /lsn_games/{gid} {
+      allow read: if lsnIsStaffOf(resource.data.classId) || (lsnIsStudent() && lsnInMyClasses(resource.data.classId));
+      allow write: if false;
+      match /live/{doc} {
+        allow read: if lsnIsStaffOf(get(/databases/$(database)/documents/lsn_games/$(gid)).data.classId);
+        allow write: if false;
+      }
+      match /players/{uid} {
+        allow read: if (lsnIsStudent() && request.auth.uid == uid)
+                    || lsnIsStaffOf(get(/databases/$(database)/documents/lsn_games/$(gid)).data.classId);
+        allow write: if false;
+      }
+      match /private/{doc} {
+        allow read, write: if false;
+      }
+    }
+
+    // Điểm thi đua tuần của lớp: chỉ GV lớp đọc (HS xem bảng qua API, không thấy điểm từng bạn)
+    match /lsn_weekly/{wid} {
+      allow read: if resource != null && lsnIsStaffOf(resource.data.classId);
+      allow write: if false;
+    }
+
+    // Ngân hàng câu hỏi: có đáp án → chỉ GV/quản trị đọc (HS nhận câu qua bài tập về nhà). Ghi qua API.
+    match /lsn_questions/{qid} {
+      allow read: if lsnIsStaff();
+      allow write: if false;
+    }
+
+    // Dự án STEM: GV lớp + HS của lớp đọc dự án; nhật kí tổ: GV lớp đọc mọi tổ, HS chỉ đọc tổ của mình. Ghi qua API.
+    function lsnProject(pid) { return get(/databases/$(database)/documents/lsn_projects/$(pid)).data; }
+    match /lsn_projects/{pid} {
+      allow read: if lsnIsStaffOf(resource.data.classId) || (lsnIsStudent() && lsnInMyClasses(resource.data.classId));
+      allow write: if false;
+      match /teams/{teamNo} {
+        allow read: if lsnIsStaffOf(lsnProject(pid).classId)
+                    || (lsnIsStudent() && lsnInMyClasses(lsnProject(pid).classId)
+                        && string(get(/databases/$(database)/documents/lsn_classes/$(lsnProject(pid).classId)/students/$(request.auth.uid)).data.team) == teamNo);
+        allow write: if false;
+      }
+    }
+
+    // Cộng đồng học tập: GV lớp đọc tất cả; HS của lớp đọc bài/trả lời ĐÃ DUYỆT + của chính mình. Ghi qua API (kiểm duyệt).
+    function lsnPost(pid) { return get(/databases/$(database)/documents/lsn_posts/$(pid)).data; }
+    match /lsn_posts/{pid} {
+      allow read: if lsnIsStaffOf(resource.data.classId)
+                  || (lsnIsStudent() && lsnInMyClasses(resource.data.classId)
+                      && (resource.data.status == 'approved' || resource.data.authorUid == request.auth.uid));
+      allow write: if false;
+      match /replies/{rid} {
+        allow read: if lsnIsStaffOf(lsnPost(pid).classId)
+                    || (lsnIsStudent() && lsnInMyClasses(lsnPost(pid).classId)
+                        && (resource.data.status == 'approved' || resource.data.authorUid == request.auth.uid));
+        allow write: if false;
+      }
+    }
+    // <<< LOP SONG NGU
+
+    // >>> SONG NGU VAT LI
+    // Mặc định từ chối. Quyền theo claims riêng: lyRole, lySchool, lyClasses.
+    // Mọi thao tác ghi lớp/học sinh đi qua API route (firebase-admin) nên client chỉ đọc.
+    function lySignedIn() { return request.auth != null; }
+    function lyRole() { return request.auth.token.get('lyRole', ''); }
+    function lyIsAdmin() { return lySignedIn() && lyRole() == 'admin'; }
+    function lyIsTeacher() { return lySignedIn() && lyRole() == 'teacher'; }
+    function lyIsStudent() { return lySignedIn() && lyRole() == 'student'; }
+    function lySchool() { return request.auth.token.get('lySchool', ''); }
+    function lyInMyClasses(classId) { return classId in request.auth.token.get('lyClasses', []); }
+    function lyClassData(classId) { return get(/databases/$(database)/documents/lsnly_classes/$(classId)).data; }
+    // GV có tên trong teacherIds, hoặc quản trị cùng trường
+    function lyIsStaffOf(classId) {
+      return (lyIsTeacher() && request.auth.uid in lyClassData(classId).teacherIds)
+          || (lyIsAdmin() && lyClassData(classId).schoolId == lySchool());
+    }
+
+    match /lsnly_schools/{schoolId} {
+      allow read: if lySignedIn() && lySchool() == schoolId;
+      allow write: if false;
+    }
+
+    match /lsnly_users/{uid} {
+      allow read: if lySignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /lsnly_classes/{classId} {
+      allow read: if (lyIsTeacher() && request.auth.uid in resource.data.teacherIds)
+                  || (lyIsAdmin() && resource.data.schoolId == lySchool())
+                  || (lyIsStudent() && lyInMyClasses(classId));
+      allow write: if false;
+
+      match /students/{uid} {
+        // HS chỉ đọc hồ sơ của chính mình (không thấy tên bạn khác qua client)
+        allow read: if lyIsStaffOf(classId)
+                    || (lyIsStudent() && lyInMyClasses(classId) && request.auth.uid == uid);
+        allow write: if false;
+      }
+    }
+
+    // Hash PIN — chỉ máy chủ (Admin SDK bỏ qua rules)
+    match /lsnly_private/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Thống kê: chỉ máy chủ ghi; GV lớp và chính HS được đọc
+    match /lsnly_studentStats/{id} {
+      allow read: if lySignedIn() && (
+                    lyIsStaffOf(resource.data.classId)
+                    || (lyIsStudent() && resource.data.uid == request.auth.uid));
+      allow write: if false;
+    }
+
+    // ===== GĐ 2: tiết học & dạy trực tiếp =====
+    function lyAnyRole() { return lyIsAdmin() || lyIsTeacher() || lyIsStudent(); }
+    function lySess(sid) { return get(/databases/$(database)/documents/lsnly_sessions/$(sid)).data; }
+
+    // Nội dung tiết: GV/quản trị đọc mọi tiết (kể cả nháp); HS chỉ đọc tiết đã duyệt.
+    // Đáp án + ghi chú (teacher/*) chỉ GV/quản trị. Ghi tiết chỉ qua API (GĐ 6).
+    function lyIsStaff() { return lyIsTeacher() || lyIsAdmin(); }
+    match /lsnly_lessons/{lessonId} {
+      allow read: if lyIsStaff() || (lyIsStudent() && resource.data.status == 'approved');
+      allow write: if false;
+      match /slides/{slideId} {
+        allow read: if lyIsStaff()
+                    || (lyIsStudent() && get(/databases/$(database)/documents/lsnly_lessons/$(lessonId)).data.status == 'approved');
+        allow write: if false;
+      }
+      match /teacher/{slideId} {
+        allow read: if lyIsTeacher() || lyIsAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /lsnly_sessions/{sid} {
+      allow read: if lyIsStaffOf(resource.data.classId)
+                  || (lyIsStudent() && lyInMyClasses(resource.data.classId));
+      // GV điều khiển: chỉ được sửa "state" khi tiết đang dạy. Tạo/kết thúc qua API.
+      allow update: if lyIsStaffOf(resource.data.classId)
+                    && resource.data.status == 'live'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'updatedAt']);
+      allow create, delete: if false;
+
+      match /participants/{uid} {
+        allow read: if lyIsStaffOf(lySess(sid).classId)
+                    || (lyIsStudent() && request.auth.uid == uid);
+        allow create: if lyIsStudent() && request.auth.uid == uid
+                      && lyInMyClasses(lySess(sid).classId) && lySess(sid).status == 'live'
+                      && request.resource.data.keys().hasOnly(['joinedAt', 'lastSeenAt', 'visible', 'leftCount', 'raisedHandAt'])
+                      && request.resource.data.get('leftCount', 0) == 0;
+        // HS sửa nhịp/rời trang/giơ tay của mình (không được sửa điểm); GV chỉ được hạ tay.
+        // Số lần rời trang chỉ được TĂNG (HS không tự xoá được).
+        allow update: if (lyIsStudent() && request.auth.uid == uid
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'visible', 'leftCount', 'raisedHandAt'])
+                          && request.resource.data.get('leftCount', 0) >= resource.data.get('leftCount', 0))
+                      || (lyIsStaffOf(lySess(sid).classId)
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['raisedHandAt']));
+        allow delete: if false;
+      }
+
+      // Câu trả lời: chỉ máy chủ ghi (chấm điểm); GV đọc cả lớp; HS đọc của mình.
+      // Tiết có cờ hideUntilReveal (trang KHTN): HS chỉ đọc được khi tiết đã kết thúc — lúc đang dạy
+      // HS xem phiếu "mine" (đúng/sai chỉ có sau khi GV công bố). Tiết không có cờ (trang Toán cũ): như cũ.
+      match /responses/{rid} {
+        allow read: if lyIsStaffOf(lySess(sid).classId)
+                    || (lyIsStudent() && resource.data.uid == request.auth.uid
+                        && (lySess(sid).get('hideUntilReveal', false) != true || lySess(sid).status == 'ended'));
+        allow write: if false;
+      }
+
+      // Phiếu của em: máy chủ ghi (câu đã gửi + kết quả câu đã công bố); HS đọc của mình, GV đọc cả lớp
+      match /mine/{uid} {
+        allow read: if lyIsStaffOf(lySess(sid).classId)
+                    || (lyIsStudent() && request.auth.uid == uid);
+        allow write: if false;
+      }
+      // qstats (bộ đếm xếp hạng): không có quy tắc → chỉ máy chủ đọc/ghi
+    }
+
+    // ===== GĐ 4: tin nhắn & thông báo đẩy =====
+    function lyMsg(mid) { return get(/databases/$(database)/documents/lsnly_messages/$(mid)).data; }
+
+    // Tin: chỉ máy chủ tạo (kiểm giới hạn + giờ yên lặng). Đọc: HS được nhận, quản trị cùng trường, GV của lớp
+    match /lsnly_messages/{mid} {
+      allow read: if (lyIsStudent() && request.auth.uid in resource.data.toUids)
+                  || (lyIsAdmin() && resource.data.schoolId == lySchool())
+                  || lyIsStaffOf(resource.data.classId);
+      allow write: if false;
+
+      // Biên nhận của từng em: HS chỉ sửa của mình, chỉ các trường trạng thái / trả lời nhanh
+      match /receipts/{uid} {
+        allow read: if (lyIsStudent() && request.auth.uid == uid)
+                    || (lyIsAdmin() && lyMsg(mid).schoolId == lySchool())
+                    || lyIsStaffOf(lyMsg(mid).classId);
+        allow update: if lyIsStudent() && request.auth.uid == uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'deliveredAt', 'readAt', 'ackAt', 'reply'])
+                      && request.resource.data.status in ['sent', 'delivered', 'read', 'acked']
+                      && (request.resource.data.reply == null || request.resource.data.reply in ['understood', 'need_help']);
+        allow create, delete: if false;
+      }
+    }
+
+    // Mã thiết bị nhận thông báo đẩy: mỗi người tự quản lý của mình
+    match /lsnly_fcmTokens/{uid}/tokens/{tid} {
+      allow read, delete: if lySignedIn() && request.auth.uid == uid;
+      allow create, update: if lySignedIn() && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(['token', 'ua', 'updatedAt'])
+                            && request.resource.data.token is string && request.resource.data.token.size() <= 4096;
+    }
+
+    // ===== GĐ 5: tự học — mọi thao tác ghi đi qua API (máy chủ chấm điểm, chặn gian lận thời gian) =====
+    function lyHw(aid) { return get(/databases/$(database)/documents/lsnly_assignments/$(aid)).data; }
+
+    // Ngân hàng thuật ngữ: GV/quản trị đọc tất cả; HS chỉ đọc thuật ngữ đã duyệt
+    match /lsnly_terms/{tid} {
+      allow read: if lyIsStaff() || (lyIsStudent() && resource.data.status == 'approved');
+      allow write: if false;
+    }
+
+    // Bài tập về nhà: GV/quản trị của lớp, HS được giao. Không chứa đáp án.
+    match /lsnly_assignments/{aid} {
+      allow read: if lyIsStaffOf(resource.data.classId)
+                  || (lyIsStudent() && request.auth.uid in resource.data.toUids);
+      allow write: if false;
+
+      match /submissions/{uid} {
+        allow read: if (lyIsStudent() && request.auth.uid == uid)
+                    || lyIsStaffOf(lyHw(aid).classId);
+        allow write: if false;
+      }
+    }
+
+    // Thời gian học theo ngày
+    match /lsnly_studyDaily/{id} {
+      allow read: if (lyIsStudent() && resource.data.uid == request.auth.uid)
+                  || lyIsStaffOf(resource.data.classId);
+      allow write: if false;
+    }
+
+    // Thẻ từ vựng (lịch ôn) — id = uid, nên HS đọc được cả khi chưa có tài liệu
+    match /lsnly_cards/{uid} {
+      allow read: if (lyIsStudent() && request.auth.uid == uid)
+                  || (resource != null && lyIsStaffOf(resource.data.classId));
+      allow write: if false;
+    }
+
+    // ===== GĐ 6b: lượt dùng trợ lý AI — chỉ máy chủ =====
+    match /lsnly_aiUsage/{id} {
+      allow read, write: if false;
+    }
+
+    // GĐ 3 mới — sự kiện học tập (XP, lên cấp): chỉ máy chủ ghi; HS đọc của mình, GV lớp đọc cả lớp
+    match /lsnly_events/{eid} {
+      allow read: if (lyIsStudent() && resource.data.uid == request.auth.uid)
+                  || lyIsStaffOf(resource.data.classId);
+      allow write: if false;
+    }
+
+    // GĐ 4 — học liệu (link): GV/quản trị đọc tất cả; HS chỉ đọc học liệu đã duyệt. Ghi qua API.
+    match /lsnly_resources/{rid} {
+      allow read: if lyIsStaff() || (lyIsStudent() && resource.data.status == 'approved');
+      allow write: if false;
+    }
+
+    // GĐ 5 — trò chơi: mọi thao tác ghi qua API (máy chủ chấm, tính giờ).
+    //   Trạng thái trận (không có đáp án): GV lớp + HS của lớp đọc
+    //   Bảng điểm: chỉ GV lớp (tivi + laptop) — HS nhận hạng của mình qua API
+    //   Người chơi: chính em + GV lớp · Đáp án (private): không client nào đọc
+    match /lsnly_games/{gid} {
+      allow read: if lyIsStaffOf(resource.data.classId) || (lyIsStudent() && lyInMyClasses(resource.data.classId));
+      allow write: if false;
+      match /live/{doc} {
+        allow read: if lyIsStaffOf(get(/databases/$(database)/documents/lsnly_games/$(gid)).data.classId);
+        allow write: if false;
+      }
+      match /players/{uid} {
+        allow read: if (lyIsStudent() && request.auth.uid == uid)
+                    || lyIsStaffOf(get(/databases/$(database)/documents/lsnly_games/$(gid)).data.classId);
+        allow write: if false;
+      }
+      match /private/{doc} {
+        allow read, write: if false;
+      }
+    }
+
+    // Điểm thi đua tuần của lớp: chỉ GV lớp đọc (HS xem bảng qua API, không thấy điểm từng bạn)
+    match /lsnly_weekly/{wid} {
+      allow read: if resource != null && lyIsStaffOf(resource.data.classId);
+      allow write: if false;
+    }
+
+    // Ngân hàng câu hỏi: có đáp án → chỉ GV/quản trị đọc (HS nhận câu qua bài tập về nhà). Ghi qua API.
+    match /lsnly_questions/{qid} {
+      allow read: if lyIsStaff();
+      allow write: if false;
+    }
+
+    // Dự án STEM: GV lớp + HS của lớp đọc dự án; nhật kí tổ: GV lớp đọc mọi tổ, HS chỉ đọc tổ của mình. Ghi qua API.
+    function lyProject(pid) { return get(/databases/$(database)/documents/lsnly_projects/$(pid)).data; }
+    match /lsnly_projects/{pid} {
+      allow read: if lyIsStaffOf(resource.data.classId) || (lyIsStudent() && lyInMyClasses(resource.data.classId));
+      allow write: if false;
+      match /teams/{teamNo} {
+        allow read: if lyIsStaffOf(lyProject(pid).classId)
+                    || (lyIsStudent() && lyInMyClasses(lyProject(pid).classId)
+                        && string(get(/databases/$(database)/documents/lsnly_classes/$(lyProject(pid).classId)/students/$(request.auth.uid)).data.team) == teamNo);
+        allow write: if false;
+      }
+    }
+
+    // Cộng đồng học tập: GV lớp đọc tất cả; HS của lớp đọc bài/trả lời ĐÃ DUYỆT + của chính mình. Ghi qua API (kiểm duyệt).
+    function lyPost(pid) { return get(/databases/$(database)/documents/lsnly_posts/$(pid)).data; }
+    match /lsnly_posts/{pid} {
+      allow read: if lyIsStaffOf(resource.data.classId)
+                  || (lyIsStudent() && lyInMyClasses(resource.data.classId)
+                      && (resource.data.status == 'approved' || resource.data.authorUid == request.auth.uid));
+      allow write: if false;
+      match /replies/{rid} {
+        allow read: if lyIsStaffOf(lyPost(pid).classId)
+                    || (lyIsStudent() && lyInMyClasses(lyPost(pid).classId)
+                        && (resource.data.status == 'approved' || resource.data.authorUid == request.auth.uid));
+        allow write: if false;
+      }
+    }
+    // <<< SONG NGU VAT LI
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // Tài khoản giáo viên chủ nhiệm đã được nhà trường duyệt trước.
+    function isPrimaryHomeroomTeacherAccount() {
+      return signedIn()
+        && request.auth.token.keys().hasAll(['email'])
+        && request.auth.token.email == 'ten@gmail.com';
+    }
+
+    function writesPrimaryHomeroomTeacherAccount(userId) {
+      return isOwner(userId)
+        && isPrimaryHomeroomTeacherAccount()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == 'ten@gmail.com'
+        && request.resource.data.role == 'teacher'
+        && request.resource.data.className == '10C3'
+        && request.resource.data.schoolYear == '2026 - 2027';
+    }
+
+    function hasUserProfile() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data.role;
+    }
+
+    function isPharmacist() {
+      return hasUserProfile() && userRole() == 'pharmacist';
+    }
+
+    // Giáo viên của ứng dụng Sổ Chủ Nhiệm phải có role = teacher.
+    function isHomeroomTeacher() {
+      return hasUserProfile() && userRole() == 'teacher';
+    }
+
+    function teacherClassName() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data.get('className', '10C3');
+    }
+
+    function teacherSchoolYear() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data.get('schoolYear', '2026 - 2027');
+    }
+
+    function managesHomeroomProfile(profileData) {
+      return isHomeroomTeacher()
+        && profileData.className == teacherClassName()
+        && profileData.schoolYear == teacherSchoolYear();
+    }
+
+    function managesHomeroomStudent(userData) {
+      return isHomeroomTeacher()
+        && userData.get('role', '') == 'student'
+        && userData.get('className', '') == teacherClassName()
+        && userData.get('schoolYear', '') == teacherSchoolYear();
+    }
+
+    function isActiveStudentAccount() {
+      return hasUserProfile()
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.get('active', true) == true;
+    }
+
+    function activeStudentMatchesClass(classData) {
+      return isActiveStudentAccount()
+        && userRole() == 'student'
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.get('className', '10C3') == classData.className
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.get('schoolYear', '2026 - 2027') == classData.schoolYear;
+    }
+
+    function dutyMonitorMatches(dutyData) {
+      return activeStudentMatchesClass(dutyData)
+        && exists(
+          /databases/$(database)/documents/classDutyMonitors/$(request.auth.uid)
+        )
+        && get(
+          /databases/$(database)/documents/classDutyMonitors/$(request.auth.uid)
+        ).data.get('enabled', false) == true
+        && get(
+          /databases/$(database)/documents/classDutyMonitors/$(request.auth.uid)
+        ).data.get('userId', '') == request.auth.uid
+        && get(
+          /databases/$(database)/documents/classDutyMonitors/$(request.auth.uid)
+        ).data.get('className', '') == dutyData.className
+        && get(
+          /databases/$(database)/documents/classDutyMonitors/$(request.auth.uid)
+        ).data.get('schoolYear', '') == dutyData.schoolYear
+        && get(
+          /databases/$(database)/documents/classDutyMonitors/$(request.auth.uid)
+        ).data.get('groupNumber', 0) == dutyData.groupNumber;
+    }
+
+    function validDutyMonitor(monitorData, userId) {
+      return monitorData.keys().hasOnly([
+          'userId', 'studentName', 'rosterNumber', 'groupNumber', 'role',
+          'enabled', 'className', 'schoolYear', 'updatedBy',
+          'updatedByName', 'updatedAt'
+        ])
+        && monitorData.userId == userId
+        && monitorData.studentName is string
+        && monitorData.studentName.size() >= 2
+        && monitorData.studentName.size() <= 100
+        && monitorData.rosterNumber is int
+        && monitorData.rosterNumber > 0
+        && monitorData.rosterNumber <= 80
+        && monitorData.groupNumber is int
+        && monitorData.groupNumber >= 1
+        && monitorData.groupNumber <= 4
+        && monitorData.role in ['leader', 'deputy']
+        && monitorData.enabled == true
+        && monitorData.updatedBy == request.auth.uid
+        && monitorData.updatedByName is string
+        && monitorData.updatedAt == request.time;
+    }
+
+    function validDutyAssignment(dutyData) {
+      return dutyData.keys().hasOnly([
+          'className', 'schoolYear', 'dutyDate', 'groupNumber',
+          'assigneeRosterNumber', 'assigneeName', 'taskKey', 'taskLabel',
+          'status', 'note', 'createdByUid', 'createdByName',
+          'createdByRole', 'createdAt', 'updatedByUid', 'updatedByName',
+          'updatedByRole', 'updatedAt'
+        ])
+        && dutyData.dutyDate is string
+        && dutyData.dutyDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && dutyData.groupNumber is int
+        && dutyData.groupNumber >= 1
+        && dutyData.groupNumber <= 4
+        && dutyData.assigneeRosterNumber is int
+        && dutyData.assigneeRosterNumber > 0
+        && dutyData.assigneeRosterNumber <= 80
+        && dutyData.assigneeName is string
+        && dutyData.assigneeName.size() >= 2
+        && dutyData.assigneeName.size() <= 100
+        && dutyData.taskKey in [
+          'sweep_class', 'sweep_yard', 'sweep_parking',
+          'teacher_water', 'clean_board', 'other'
+        ]
+        && dutyData.taskLabel is string
+        && dutyData.taskLabel.size() >= 2
+        && dutyData.taskLabel.size() <= 120
+        && dutyData.status in ['pending', 'done', 'late', 'not_done']
+        && dutyData.note is string
+        && dutyData.note.size() <= 240
+        && dutyData.createdByUid is string
+        && dutyData.createdByName is string
+        && dutyData.createdByRole in ['teacher', 'student']
+        && dutyData.updatedByUid == request.auth.uid
+        && dutyData.updatedByName is string
+        && dutyData.updatedByRole in ['teacher', 'student']
+        && dutyData.updatedAt == request.time;
+    }
+
+    function ownsPushSubscription(subscriptionData) {
+      return signedIn()
+        && request.auth.uid == subscriptionData.ownerId
+        && activeStudentMatchesClass(subscriptionData);
+    }
+
+    function ownsHomeroomProfile() {
+      return signedIn() && request.auth.uid == resource.data.ownerId;
+    }
+
+    function writesOwnFixedHomeroomProfile() {
+      return signedIn()
+        && request.auth.uid == request.resource.data.ownerId
+        && request.resource.data.className == '10C3'
+        && request.resource.data.schoolYear == '2026 - 2027'
+        && request.resource.data.teacherName == 'Nguyễn Văn Xô';
+    }
+
+    function hasSchoolProfile(schoolId) {
+      return signedIn()
+        && exists(
+          /databases/$(database)/documents/schools/$(schoolId)/users/$(request.auth.uid)
+        );
+    }
+
+    function belongsToSchool(schoolId) {
+      return signedIn()
+        && (
+          (
+            request.auth.token.keys().hasAll(['schoolId'])
+            && request.auth.token.schoolId == schoolId
+          )
+          || (
+            hasSchoolProfile(schoolId)
+            && get(
+              /databases/$(database)/documents/schools/$(schoolId)/users/$(request.auth.uid)
+            ).data.get('schoolId', schoolId) == schoolId
+          )
+        );
+    }
+
+    function isSchoolTeacherOrAdmin(schoolId) {
+      return belongsToSchool(schoolId)
+        && (
+          (
+            request.auth.token.keys().hasAll(['role'])
+            && request.auth.token.role in ['teacher', 'admin']
+          )
+          || (
+            hasSchoolProfile(schoolId)
+            && get(
+              /databases/$(database)/documents/schools/$(schoolId)/users/$(request.auth.uid)
+            ).data.get('role', '') in ['teacher', 'admin']
+          )
+        );
+    }
+
+    function isStudentForSchool(schoolId) {
+      return belongsToSchool(schoolId)
+        && (
+          (
+            request.auth.token.keys().hasAll(['role'])
+            && request.auth.token.role == 'student'
+          )
+          || (
+            hasSchoolProfile(schoolId)
+            && get(
+              /databases/$(database)/documents/schools/$(schoolId)/users/$(request.auth.uid)
+            ).data.get('role', '') == 'student'
+          )
+        );
+    }
+
+    function isLinkedToStudent(schoolId, studentId) {
+      return belongsToSchool(schoolId)
+        && (
+          (
+            request.auth.token.keys().hasAll(['linkedStudentIds'])
+            && studentId in request.auth.token.linkedStudentIds
+          )
+          || (
+            hasSchoolProfile(schoolId)
+            && get(
+              /databases/$(database)/documents/schools/$(schoolId)/users/$(request.auth.uid)
+            ).data.keys().hasAll(['linkedStudentIds'])
+            && studentId in get(
+              /databases/$(database)/documents/schools/$(schoolId)/users/$(request.auth.uid)
+            ).data.linkedStudentIds
+          )
+        );
+    }
+
+    // ===== 1. Ứng dụng Nhà thuốc =====
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isPharmacist();
+      allow list: if isPharmacist() || signedIn();
+      // Role đặc quyền chỉ do quản trị viên cấp, ngoại trừ email GVCN đã duyệt.
+      allow create: if (
+          isOwner(userId)
+          && !(request.resource.data.get('role', 'student')
+            in ['teacher', 'pharmacist', 'admin'])
+        ) || writesPrimaryHomeroomTeacherAccount(userId);
+      allow update: if isPharmacist()
+        || (
+          managesHomeroomStudent(resource.data)
+          && managesHomeroomStudent(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'active', 'disabledAt', 'disabledBy', 'updatedAt'
+          ])
+        )
+        || (
+          isOwner(userId)
+          && request.resource.data.get('role', '') == resource.data.get('role', '')
+          && request.resource.data.get('className', '') == resource.data.get('className', '')
+          && request.resource.data.get('schoolYear', '') == resource.data.get('schoolYear', '')
+          && request.resource.data.get('active', true) == resource.data.get('active', true)
+        )
+        || writesPrimaryHomeroomTeacherAccount(userId);
+      allow delete: if isPharmacist();
+    }
+
+    match /medicines/{medicineId} {
+      allow read: if signedIn();
+      allow write: if isPharmacist();
+    }
+
+    match /stockTransactions/{transactionId} {
+      allow read, create: if isPharmacist();
+      allow update, delete: if false;
+    }
+
+    match /prescriptions/{prescriptionId} {
+      allow create: if signedIn()
+        && (
+          isPharmacist()
+          || request.resource.data.patientId == request.auth.uid
+        );
+
+      allow read: if signedIn()
+        && (
+          isPharmacist()
+          || resource.data.patientId == request.auth.uid
+          || resource.data.doctorId == request.auth.uid
+        );
+
+      allow update, delete: if isPharmacist();
+    }
+
+    // ===== 2. Ứng dụng Giám Hộ Số: dữ liệu thư mục gốc =====
+    match /students/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /attendance/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /attendanceSessions/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /menus/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /alerts/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /faceProfiles/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /careNotes/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    // ===== 3. Hồ sơ tài khoản trong trường =====
+    match /schools/{schoolId}/users/{uid} {
+      allow read, write: if signedIn();
+    }
+
+    // ===== 4. Báo cáo sức khỏe do học sinh gửi =====
+    match /schools/{schoolId}/healthIncidents/{incidentId} {
+      allow read: if signedIn();
+
+      allow create: if isSchoolTeacherOrAdmin(schoolId)
+        || (
+          isStudentForSchool(schoolId)
+          && request.resource.data.keys().hasOnly([
+            'id', 'studentId', 'studentName', 'className', 'roomNumber',
+            'category', 'severity', 'symptoms', 'actionTaken',
+            'guardianNotified', 'status', 'occurredAt', 'followUpAt',
+            'createdAt', 'updatedAt', 'createdByUid', 'createdByName',
+            'createdByRole', 'source', 'requiresTeacherReview',
+            'serverRecordedAt'
+          ])
+          && request.resource.data.id == incidentId
+          && isLinkedToStudent(schoolId, request.resource.data.studentId)
+          && exists(
+            /databases/$(database)/documents/schools/$(schoolId)/students/$(request.resource.data.studentId)
+          )
+          && request.resource.data.studentName == get(
+            /databases/$(database)/documents/schools/$(schoolId)/students/$(request.resource.data.studentId)
+          ).data.get('name', '')
+          && request.resource.data.className == get(
+            /databases/$(database)/documents/schools/$(schoolId)/students/$(request.resource.data.studentId)
+          ).data.get('className', '')
+          && request.resource.data.roomNumber == get(
+            /databases/$(database)/documents/schools/$(schoolId)/students/$(request.resource.data.studentId)
+          ).data.get('roomNumber', '')
+          && request.resource.data.category in [
+            'Sức khỏe', 'Tâm lý', 'Bắt nạt', 'Tai nạn', 'An toàn'
+          ]
+          && request.resource.data.severity in [
+            'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'
+          ]
+          && request.resource.data.symptoms is string
+          && request.resource.data.symptoms.size() >= 5
+          && request.resource.data.symptoms.size() <= 1500
+          && request.resource.data.actionTaken == ''
+          && request.resource.data.guardianNotified == false
+          && request.resource.data.status == 'OPEN'
+          && request.resource.data.followUpAt == 0
+          && request.resource.data.occurredAt is int
+          && request.resource.data.occurredAt == request.resource.data.createdAt
+          && request.resource.data.createdAt == request.resource.data.updatedAt
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.createdByName == request.resource.data.studentName
+          && request.resource.data.createdByRole == 'student'
+          && request.resource.data.source == 'student_self_report'
+          && request.resource.data.requiresTeacherReview == true
+          && request.resource.data.serverRecordedAt == request.time
+        );
+
+      allow update, delete: if isSchoolTeacherOrAdmin(schoolId);
+    }
+
+    // Giữ nguyên quyền hiện tại cho các collection trường học khác,
+    // nhưng loại healthIncidents để rule riêng phía trên có hiệu lực.
+    match /schools/{schoolId}/{collectionId}/{document=**} {
+      allow read, write: if signedIn() && collectionId != 'healthIncidents';
+    }
+
+    // ===== 5. Ứng dụng Sổ Chủ Nhiệm Online =====
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isHomeroomTeacher();
+      allow list: if isHomeroomTeacher();
+      allow create: if writesPrimaryHomeroomTeacherAccount(userId)
+        || (isOwner(userId) && request.resource.data.role == 'student')
+        || isHomeroomTeacher();
+      allow update: if (isOwner(userId) && (
+          writesPrimaryHomeroomTeacherAccount(userId)
+          || (resource.data.role == 'student' && request.resource.data.role == 'student')
+        ))
+        || isHomeroomTeacher();
+      allow delete: if isHomeroomTeacher();
+    }
+
+    match /classRosterEntries/{entryId} {
+      // Danh sách họ tên đã được hiển thị ở màn hình chọn tài khoản trước đăng nhập.
+      allow read: if true;
+      allow create: if isHomeroomTeacher()
+        && request.resource.data.className == teacherClassName()
+        && request.resource.data.schoolYear == teacherSchoolYear();
+      allow update: if isHomeroomTeacher()
+        && resource.data.className == teacherClassName()
+        && resource.data.schoolYear == teacherSchoolYear()
+        && request.resource.data.className == resource.data.className
+        && request.resource.data.schoolYear == resource.data.schoolYear
+        && request.resource.data.no == resource.data.no;
+      allow delete: if isHomeroomTeacher()
+        && resource.data.className == teacherClassName()
+        && resource.data.schoolYear == teacherSchoolYear();
+    }
+
+    // Sổ thu Đồng phục, Quỹ lớp, Bảo hiểm thân thể: chỉ giáo viên của lớp được đọc và ghi.
+    // Phiếu thu bất biến; hủy có lý do thay vì xóa mất lịch sử.
+    match /classContributions/{planId} {
+      function ownsContributionBook() {
+        let teacher = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        let prefix = teacher.get('className', '10C3') + '__' + teacher.get('schoolYear', '2026 - 2027') + '__';
+        return signedIn() && teacher.role == 'teacher'
+          && planId in [prefix + 'uniform', prefix + 'class-fund', prefix + 'body-insurance'];
+      }
+      function isClassFund() {
+        return planId.matches('.*__class-fund$');
+      }
+      function isInsurance() {
+        return planId.matches('.*__body-insurance$');
+      }
+      function hasExpenses() {
+        return isClassFund() || isInsurance();
+      }
+      function validAmount(value) {
+        return value is int && value >= 0 && value <= 100000000;
+      }
+      function validAudit(data) {
+        return data.updatedBy == request.auth.uid
+          && data.updatedByName is string && data.updatedByName.size() <= 150
+          && data.updatedAt == request.time;
+      }
+      function validSettings(data) {
+        return data.keys().hasOnly(['className', 'schoolYear', 'name', 'amount', 'deadline', 'revision', 'mode', 'updatedBy', 'updatedByName', 'updatedAt'])
+          && data.get('mode', 'common') in ['common', 'individual']
+          && managesHomeroomProfile(data)
+          && (isClassFund() ? data.name == 'Quỹ lớp' && data.get('mode', 'common') == 'common'
+            : isInsurance() ? data.name == 'Bảo hiểm thân thể' && data.get('mode', 'common') == 'common'
+            : data.name == 'Đồng phục')
+          && validAmount(data.amount) && data.amount > 0
+          && data.deadline is string && (data.deadline == '' || data.deadline.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+          && data.revision is int && validAudit(data);
+      }
+      allow get: if ownsContributionBook();
+      allow list, delete: if false;
+      allow create: if ownsContributionBook() && validSettings(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if ownsContributionBook() && validSettings(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+
+      match /assessments/{studentId} {
+        function validAssessment(data) {
+          return data.keys().hasOnly(['id', 'no', 'fullName', 'amount', 'note', 'revision', 'sourceId', 'sourceNo', 'updatedBy', 'updatedByName', 'updatedAt'])
+            && data.get('sourceId', '') is string && data.get('sourceId', '').size() <= 100
+            && data.get('sourceNo', 1) is int && data.get('sourceNo', 1) > 0
+            && data.id == studentId && data.no is int && data.no > 0
+            && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 150
+            && validAmount(data.amount)
+            && data.note is string && data.note.size() > 0 && data.note.size() <= 500
+            && data.revision is int && validAudit(data);
+        }
+        allow read: if ownsContributionBook();
+        allow create: if ownsContributionBook() && !isClassFund() && validAssessment(request.resource.data) && request.resource.data.revision == 1;
+        allow update: if ownsContributionBook() && !isClassFund() && validAssessment(request.resource.data)
+          && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if false;
+      }
+      match /expenses/{expenseId} {
+        allow read: if ownsContributionBook() && hasExpenses();
+        allow create: if ownsContributionBook() && hasExpenses()
+          && request.resource.data.keys().hasOnly(['amount', 'date', 'category', 'description', 'recipient', 'method', 'reference', 'note', 'createdBy', 'createdByName', 'createdAt', 'voided'])
+          && validAmount(request.resource.data.amount) && request.resource.data.amount > 0
+          && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.category in (isInsurance()
+            ? ['Nộp nhà trường', 'Nộp đơn vị bảo hiểm', 'Hoàn tiền', 'Khác']
+            : ['Học tập', 'Vệ sinh lớp', 'Hoạt động tập thể', 'Khen thưởng', 'Thăm hỏi', 'Hoàn tiền', 'Khác'])
+          && request.resource.data.description is string && request.resource.data.description.size() > 0 && request.resource.data.description.size() <= 300
+          && request.resource.data.recipient is string && request.resource.data.recipient.size() > 0 && request.resource.data.recipient.size() <= 150
+          && request.resource.data.reference is string && request.resource.data.reference.size() <= 100
+          && request.resource.data.note is string && request.resource.data.note.size() <= 500
+          && request.resource.data.method in ['cash', 'transfer']
+          && request.resource.data.voided == false && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdByName is string && request.resource.data.createdByName.size() <= 150
+          && request.resource.data.createdAt == request.time;
+        allow update: if ownsContributionBook() && hasExpenses() && resource.data.voided == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voided', 'voidReason', 'voidedBy', 'voidedByName', 'voidedAt'])
+          && request.resource.data.voided == true
+          && request.resource.data.voidReason is string && request.resource.data.voidReason.size() > 0 && request.resource.data.voidReason.size() <= 500
+          && request.resource.data.voidedBy == request.auth.uid
+          && request.resource.data.voidedByName is string && request.resource.data.voidedByName.size() <= 150
+          && request.resource.data.voidedAt == request.time;
+        allow delete: if false;
+      }
+      match /ledgers/{studentId} {
+        function validLedger(data) {
+          return data.keys().hasOnly(['receiptIds', 'revision', 'updatedBy', 'updatedByName', 'updatedAt'])
+            && data.receiptIds is list && data.receiptIds.size() <= 1000
+            && data.revision is int && validAudit(data);
+        }
+        allow read: if ownsContributionBook();
+        allow create: if ownsContributionBook() && validLedger(request.resource.data) && request.resource.data.revision == 1;
+        allow update: if ownsContributionBook() && validLedger(request.resource.data)
+          && request.resource.data.revision > 0;
+        allow delete: if false;
+      }
+      match /receipts/{receiptId} {
+        function ledgerRecordsChange(studentId) {
+          let ledgerPath = /databases/$(database)/documents/classContributions/$(planId)/ledgers/$(studentId);
+          let after = getAfter(ledgerPath).data;
+          return after.receiptIds.hasAll([receiptId])
+            && after.updatedBy == request.auth.uid && after.updatedAt == request.time;
+        }
+        allow read: if ownsContributionBook();
+        allow create: if ownsContributionBook()
+          && request.resource.data.keys().hasOnly(['studentId', 'studentName', 'no', 'amount', 'dueAtReceipt', 'date', 'method', 'note', 'voided', 'createdBy', 'createdByName', 'createdAt'])
+          && request.resource.data.studentId is string && request.resource.data.studentId.size() > 0 && request.resource.data.studentId.size() <= 300
+          && request.resource.data.studentName is string && request.resource.data.studentName.size() > 0 && request.resource.data.studentName.size() <= 150
+          && request.resource.data.no is int && request.resource.data.no > 0
+          && validAmount(request.resource.data.amount) && request.resource.data.amount > 0
+          && validAmount(request.resource.data.dueAtReceipt)
+          && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.method in ['cash', 'transfer']
+          && request.resource.data.note is string && request.resource.data.note.size() <= 500
+          && request.resource.data.voided == false
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdByName is string && request.resource.data.createdByName.size() <= 150
+          && request.resource.data.createdAt == request.time
+          && ledgerRecordsChange(request.resource.data.studentId);
+        allow update: if ownsContributionBook() && resource.data.voided == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voided', 'voidReason', 'voidedBy', 'voidedByName', 'voidedAt'])
+          && request.resource.data.voided == true
+          && request.resource.data.voidReason is string && request.resource.data.voidReason.size() > 0 && request.resource.data.voidReason.size() <= 500
+          && request.resource.data.voidedBy == request.auth.uid
+          && request.resource.data.voidedByName is string && request.resource.data.voidedByName.size() <= 150
+          && request.resource.data.voidedAt == request.time
+          && ledgerRecordsChange(resource.data.studentId);
+        allow delete: if false;
+      }
+    }
+
+    match /classGroupPlans/{planId} {
+      // Cho phép giáo viên kiểm tra cả trường hợp lớp chưa có phương án lưu.
+      // Học sinh đang hoạt động chỉ được xem phương án của đúng lớp mình.
+      allow get: if isHomeroomTeacher()
+        || activeStudentMatchesClass(resource.data);
+      allow list: if managesHomeroomProfile(resource.data);
+      allow create: if managesHomeroomProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'className', 'schoolYear', 'groupCount', 'seed', 'assignments',
+          'classOfficers', 'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && request.resource.data.groupCount == 4
+        && request.resource.data.seed is int
+        && request.resource.data.seed >= 0
+        && request.resource.data.seed < 4
+        && request.resource.data.assignments is list
+        && request.resource.data.assignments.size() > 0
+        && request.resource.data.assignments.size() <= 60
+        && request.resource.data.get('classOfficers', {}).keys().hasOnly([
+          'secretary', 'classPresident', 'academicVice', 'artsVice', 'laborVice'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow update: if managesHomeroomProfile(resource.data)
+        && managesHomeroomProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'className', 'schoolYear', 'groupCount', 'seed', 'assignments',
+          'classOfficers', 'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && request.resource.data.className == resource.data.className
+        && request.resource.data.schoolYear == resource.data.schoolYear
+        && request.resource.data.groupCount == 4
+        && request.resource.data.seed is int
+        && request.resource.data.seed >= 0
+        && request.resource.data.seed < 4
+        && request.resource.data.assignments is list
+        && request.resource.data.assignments.size() > 0
+        && request.resource.data.assignments.size() <= 60
+        && request.resource.data.get('classOfficers', {}).keys().hasOnly([
+          'secretary', 'classPresident', 'academicVice', 'artsVice', 'laborVice'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if managesHomeroomProfile(resource.data);
+    }
+
+    match /classDutyMonitors/{userId} {
+      // Mỗi học sinh chỉ được kiểm tra quyền của chính mình; giáo viên quản lý toàn bộ.
+      allow get: if isHomeroomTeacher()
+        || (isOwner(userId) && isActiveStudentAccount() && userRole() == 'student');
+      allow list: if isHomeroomTeacher();
+      allow create, update: if managesHomeroomProfile(request.resource.data)
+        && validDutyMonitor(request.resource.data, userId);
+      allow delete: if managesHomeroomProfile(resource.data);
+    }
+
+    match /classDutyAssignments/{assignmentId} {
+      allow get, list: if managesHomeroomProfile(resource.data)
+        || dutyMonitorMatches(resource.data);
+      allow create: if validDutyAssignment(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && (
+          (
+            managesHomeroomProfile(request.resource.data)
+            && request.resource.data.createdByUid == request.auth.uid
+            && request.resource.data.createdByRole == 'teacher'
+            && request.resource.data.updatedByRole == 'teacher'
+          )
+          || (
+            dutyMonitorMatches(request.resource.data)
+            && request.resource.data.taskKey != 'other'
+            && request.resource.data.createdByUid == request.auth.uid
+            && request.resource.data.createdByRole == 'student'
+            && request.resource.data.updatedByRole == 'student'
+          )
+        );
+      allow update: if validDutyAssignment(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'note', 'updatedByUid', 'updatedByName',
+          'updatedByRole', 'updatedAt'
+        ])
+        && (
+          (
+            managesHomeroomProfile(resource.data)
+            && managesHomeroomProfile(request.resource.data)
+            && request.resource.data.updatedByRole == 'teacher'
+          )
+          || (
+            dutyMonitorMatches(resource.data)
+            && dutyMonitorMatches(request.resource.data)
+            && request.resource.data.updatedByRole == 'student'
+          )
+        );
+      allow delete: if managesHomeroomProfile(resource.data)
+        || dutyMonitorMatches(resource.data);
+    }
+
+    match /classSeatingPlans/{planId} {
+      // Học sinh đang hoạt động chỉ được xem sơ đồ của đúng lớp mình.
+      allow get: if isHomeroomTeacher()
+        || activeStudentMatchesClass(resource.data);
+      allow list: if managesHomeroomProfile(resource.data);
+      allow create: if managesHomeroomProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'className', 'schoolYear', 'sideCount', 'rowCount', 'seed', 'seats',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && request.resource.data.sideCount == 2
+        && request.resource.data.rowCount == 6
+        && request.resource.data.seed is int
+        && request.resource.data.seed >= 0
+        && request.resource.data.seed < 12
+        && request.resource.data.seats is list
+        && request.resource.data.seats.size() > 0
+        && request.resource.data.seats.size() <= 60
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow update: if managesHomeroomProfile(resource.data)
+        && managesHomeroomProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'className', 'schoolYear', 'sideCount', 'rowCount', 'seed', 'seats',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && request.resource.data.className == resource.data.className
+        && request.resource.data.schoolYear == resource.data.schoolYear
+        && request.resource.data.sideCount == 2
+        && request.resource.data.rowCount == 6
+        && request.resource.data.seed is int
+        && request.resource.data.seed >= 0
+        && request.resource.data.seed < 12
+        && request.resource.data.seats is list
+        && request.resource.data.seats.size() > 0
+        && request.resource.data.seats.size() <= 60
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if managesHomeroomProfile(resource.data);
+    }
+
+    match /classZaloInvites/{inviteId} {
+      // Giáo viên công bố link; học sinh đang hoạt động chỉ đọc đúng lớp của mình.
+      allow get: if isHomeroomTeacher()
+        || activeStudentMatchesClass(resource.data);
+      allow list: if false;
+      allow create: if managesHomeroomProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'className', 'schoolYear', 'groupLink', 'published',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && request.resource.data.groupLink is string
+        && request.resource.data.groupLink.size() >= 12
+        && request.resource.data.groupLink.size() <= 500
+        && request.resource.data.published is bool
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedByName is string
+        && request.resource.data.updatedAt == request.time;
+      allow update: if managesHomeroomProfile(resource.data)
+        && managesHomeroomProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'className', 'schoolYear', 'groupLink', 'published',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && request.resource.data.className == resource.data.className
+        && request.resource.data.schoolYear == resource.data.schoolYear
+        && request.resource.data.groupLink is string
+        && request.resource.data.groupLink.size() >= 12
+        && request.resource.data.groupLink.size() <= 500
+        && request.resource.data.published is bool
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedByName is string
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if managesHomeroomProfile(resource.data);
+    }
+
+    match /pushSubscriptions/{subscriptionId} {
+      allow get: if ownsPushSubscription(resource.data)
+        || managesHomeroomProfile(resource.data);
+      allow list: if managesHomeroomProfile(resource.data)
+        || activeStudentMatchesClass(resource.data);
+      allow create: if ownsPushSubscription(request.resource.data)
+        && request.resource.data.id == subscriptionId
+        && request.resource.data.active == true
+        && request.resource.data.keys().hasOnly([
+          'id', 'ownerId', 'email', 'studentName', 'className', 'schoolYear',
+          'endpoint', 'expirationTime', 'keys', 'active', 'userAgent', 'platform',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if ownsPushSubscription(resource.data)
+        && ownsPushSubscription(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.endpoint == resource.data.endpoint
+        && request.resource.data.className == resource.data.className
+        && request.resource.data.schoolYear == resource.data.schoolYear;
+      allow delete: if ownsPushSubscription(resource.data)
+        || managesHomeroomProfile(resource.data);
+    }
+
+    match /classNotifications/{notificationId} {
+      allow get, list: if managesHomeroomProfile(resource.data)
+        || activeStudentMatchesClass(resource.data);
+      allow create: if managesHomeroomProfile(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 5
+        && request.resource.data.body.size() <= 700
+        && request.resource.data.priority in ['normal', 'urgent']
+        && request.resource.data.status in ['sending', 'no-devices'];
+      allow update: if managesHomeroomProfile(resource.data)
+        && managesHomeroomProfile(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.className == resource.data.className
+        && request.resource.data.schoolYear == resource.data.schoolYear;
+      allow delete: if managesHomeroomProfile(resource.data);
+    }
+
+    match /classChatMessages/{messageId} {
+      allow get, list: if managesHomeroomProfile(resource.data)
+        || activeStudentMatchesClass(resource.data);
+      allow create: if (
+          managesHomeroomProfile(request.resource.data)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderRole == 'teacher'
+        )
+        || (
+          activeStudentMatchesClass(request.resource.data)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderRole == 'student'
+        );
+      allow update: if managesHomeroomProfile(resource.data)
+        || (
+          activeStudentMatchesClass(resource.data)
+          && (
+            resource.data.senderId == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'hiddenForUids', 'updatedAt'])
+          )
+        );
+      allow delete: if managesHomeroomProfile(resource.data)
+        || (activeStudentMatchesClass(resource.data) && resource.data.senderId == request.auth.uid);
+    }
+
+    match /userPresence/{userId} {
+      allow get, list: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /profiles/{userId} {
+      allow get: if managesHomeroomProfile(resource.data) || isOwner(userId);
+      allow list: if managesHomeroomProfile(resource.data);
+      allow create: if managesHomeroomProfile(request.resource.data)
+        || (isOwner(userId) && isActiveStudentAccount() && writesOwnFixedHomeroomProfile());
+      allow update: if (
+          managesHomeroomProfile(resource.data)
+          && managesHomeroomProfile(request.resource.data)
+        )
+        || (isOwner(userId) && isActiveStudentAccount() && writesOwnFixedHomeroomProfile());
+      allow delete: if managesHomeroomProfile(resource.data);
+    }
+
+    match /publicProfiles/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isActiveStudentAccount()
+        && writesOwnFixedHomeroomProfile()
+        && request.resource.data.shareToken == token;
+      allow update: if (
+          managesHomeroomProfile(resource.data)
+          && managesHomeroomProfile(request.resource.data)
+        )
+        || (
+          ownsHomeroomProfile()
+          && isActiveStudentAccount()
+          && writesOwnFixedHomeroomProfile()
+          && request.resource.data.shareToken == token
+        );
+      allow delete: if managesHomeroomProfile(resource.data) || ownsHomeroomProfile();
+    }
+
+    // ===== 6. Mặc định: chặn mọi truy cập khác =====
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
